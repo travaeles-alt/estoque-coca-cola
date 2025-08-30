@@ -1,0 +1,341 @@
+<!DOCTYPE index.html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <title>Estoque e Vendas - Coca-Cola</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f9f9f9;
+      padding: 20px;
+      position: relative;
+      min-height: 100vh;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-image: url('c9f4e97a-f51b-49ef-a27c-c7855f59d705.png');
+      background-repeat: no-repeat;
+      background-position: center;
+      background-size: 50% auto;
+      opacity: 0.1;
+      pointer-events: none;
+      z-index: 0;
+    }
+    main, h1, h2, table, form, div, select, canvas {
+      position: relative;
+      z-index: 1;
+    }
+    h1, h2 { color: #c00; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; background: white; }
+    th, td { border: 1px solid #ccc; padding: 10px; text-align: center; }
+    th { background-color: #c00; color: white; }
+    input[type="number"], select, input[type="text"] {
+      padding: 6px;
+      margin: 5px;
+      font-size: 14px;
+    }
+    button { padding: 6px 12px; margin: 5px; cursor: pointer; }
+    #totalEstoque { font-weight: bold; font-size: 16px; margin-top: 20px; }
+    .chart-container { max-width: 800px; margin: 40px auto; }
+    .form-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      max-width: 700px;
+    }
+    .form-row > * {
+      flex: 1 1 120px;
+      min-width: 100px;
+    }
+    #controleVendas table {
+      margin-top: 10px;
+      background: white;
+    }
+    #controleVendas button {
+      background-color: #c00;
+      color: white;
+      border: none;
+      border-radius: 3px;
+      transition: background-color 0.3s ease;
+    }
+    #controleVendas button:hover {
+      background-color: #900;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Controle de Estoque e Vendas</h1>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Produto</th>
+        <th>Pallets</th>
+        <th>Unidades por Pallet</th>
+        <th>Preço por Unidade (R$)</th>
+        <th>Ações</th>
+      </tr>
+    </thead>
+    <tbody id="estoque"></tbody>
+  </table>
+
+  <div id="totalEstoque">Total: 0 pallets / 0 unidades</div>
+
+  <h2>Adicionar Produto</h2>
+  <form id="formProduto">
+    <div class="form-row">
+      <input type="text" id="nomeProduto" placeholder="Nome do produto" required />
+      <select id="tipoProduto" required>
+        <option value="" disabled selected>Selecione o tipo</option>
+        <option value="Água">Água</option>
+        <option value="Alcoólico">Alcoólico</option>
+        <option value="Refrigerante">Refrigerante</option>
+      </select>
+      <select id="litragemProduto" required>
+        <option value="" disabled selected>Selecione a litragem</option>
+        <option value="300ml">300ml</option>
+        <option value="500ml">500ml</option>
+        <option value="600ml">600ml</option>
+        <option value="1.5L">1,5L</option>
+        <option value="2L">2L</option>
+        <option value="2.5L">2,5L</option>
+      </select>
+      <input type="number" id="quantidadeProduto" placeholder="Pallets" min="0" required />
+      <input type="number" id="unidadesPorPallet" placeholder="Unidades por pallet" min="1" required />
+      <input type="number" id="precoUnidade" placeholder="Preço por unidade (R$)" step="0.01" min="0" required />
+    </div>
+    <button type="submit">Adicionar</button>
+  </form>
+
+  <h2>Gráfico de Vendas</h2>
+  <label for="filtroNome">Filtrar por nome do produto:</label>
+  <select id="filtroNome">
+    <option value="todos">Todos</option>
+  </select>
+
+  <label for="filtroAno">Filtrar por ano:</label>
+  <select id="filtroAno">
+    <option value="2023">2023</option>
+    <option value="2024" selected>2024</option>
+    <option value="2025">2025</option>
+  </select>
+
+  <div class="chart-container">
+    <canvas id="graficoVendas"></canvas>
+  </div>
+
+  <h2>Controle de Vendas</h2>
+  <label for="anoVenda">Ano para vendas:</label>
+  <select id="anoVenda">
+    <option value="2023">2023</option>
+    <option value="2024" selected>2024</option>
+    <option value="2025">2025</option>
+  </select>
+  <div id="controleVendas"></div>
+
+  <script>
+    const produtos = [
+      { nome: "Coca-Cola PET", tipo: "Refrigerante", litragem: "2L", quantidade: 40, unidadesPorPallet: 600, preco: 5.00, vendas: {2023: 10000, 2024: 12000, 2025: 8000} },
+      { nome: "Água Crystal", tipo: "Água", litragem: "500ml", quantidade: 10, unidadesPorPallet: 2880, preco: 1.50, vendas: {2023: 20000, 2024: 25000, 2025: 22000} },
+      { nome: "Coca-Cola", tipo: "Refrigerante", litragem: "600ml", quantidade: 15, unidadesPorPallet: 800, preco: 4.00, vendas: {2023: 5000, 2024: 7000, 2025: 6500} }
+    ];
+
+    const estoqueEl = document.getElementById('estoque');
+    const totalEstoqueEl = document.getElementById('totalEstoque');
+    const form = document.getElementById('formProduto');
+    const filtroNome = document.getElementById('filtroNome');
+    const filtroAno = document.getElementById('filtroAno');
+    const ctx = document.getElementById('graficoVendas').getContext('2d');
+    const controleVendasEl = document.getElementById('controleVendas');
+    const anoVendaEl = document.getElementById('anoVenda');
+    let chart;
+
+    function renderEstoque() {
+      estoqueEl.innerHTML = "";
+      let totalPallets = 0, totalUnidades = 0;
+
+      produtos.forEach((p, i) => {
+        totalPallets += p.quantidade;
+        totalUnidades += p.quantidade * p.unidadesPorPallet;
+
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td>${p.nome} ${p.litragem} (${p.tipo})</td>
+          <td>${p.quantidade}</td>
+          <td>${p.unidadesPorPallet}</td>
+          <td>
+            R$ <input type="number" value="${p.preco.toFixed(2)}" step="0.01" min="0" onchange="editarPreco(${i}, this.value)" />
+          </td>
+          <td>
+            <button onclick="alterarQtd(${i}, 1)">+</button>
+            <button onclick="alterarQtd(${i}, -1)">-</button>
+            <button onclick="removerProduto(${i})">Remover</button>
+          </td>`;
+        estoqueEl.appendChild(row);
+      });
+
+      totalEstoqueEl.textContent = `Total: ${totalPallets} pallets / ${totalUnidades.toLocaleString()} unidades`;
+      atualizarFiltroNomes();
+      gerarGrafico();
+      renderControleVendas();
+    }
+
+    function atualizarFiltroNomes() {
+      const nomesUnicos = [...new Set(produtos.map(p => p.nome))];
+      filtroNome.innerHTML = '<option value="todos">Todos</option>';
+      nomesUnicos.forEach(nome => {
+        const opt = document.createElement('option');
+        opt.value = nome;
+        opt.textContent = nome;
+        filtroNome.appendChild(opt);
+      });
+    }
+
+    function gerarGrafico() {
+      const anoSelecionado = filtroAno.value;
+      const nomeSelecionado = filtroNome.value;
+
+      const produtosFiltrados = nomeSelecionado === "todos" ? produtos : produtos.filter(p => p.nome === nomeSelecionado);
+
+      const labels = produtosFiltrados.map(p => `${p.nome} ${p.litragem}`);
+      const data = produtosFiltrados.map(p => p.vendas[anoSelecionado] || 0);
+
+      if(chart) {
+        chart.destroy();
+      }
+
+      chart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: `Vendas em ${anoSelecionado} (unidades)`,
+            data,
+            backgroundColor: 'rgba(204,0,0,0.7)'
+          }]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            y: { beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    function renderControleVendas() {
+      if (produtos.length === 0) {
+        controleVendasEl.innerHTML = "<p>Nenhum produto cadastrado.</p>";
+        return;
+      }
+
+      let html = `<table>
+        <thead>
+          <tr>
+            <th>Produto</th>
+            <th>Pallets</th>
+            <th>Unidades por Pallet</th>
+            <th>Preço por Unidade (R$)</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody>`;
+
+      produtos.forEach((p, i) => {
+        html += `<tr>
+          <td>${p.nome} ${p.litragem} (${p.tipo})</td>
+          <td>${p.quantidade}</td>
+          <td>${p.unidadesPorPallet}</td>
+          <td>R$ ${p.preco.toFixed(2)}</td>
+          <td><button onclick="venderProduto(${i})">Vender</button></td>
+        </tr>`;
+      });
+
+      html += "</tbody></table>";
+      controleVendasEl.innerHTML = html;
+    }
+
+    window.venderProduto = (i) => {
+      const ano = anoVendaEl.value;
+      const produto = produtos[i];
+
+      if (produto.quantidade <= 0) {
+        alert("Não há pallets suficientes para vender.");
+        return;
+      }
+
+      produto.quantidade -= 1;
+
+      // Aumenta vendas no ano selecionado pela quantidade de unidades no pallet
+      if (!produto.vendas[ano]) {
+        produto.vendas[ano] = 0;
+      }
+      produto.vendas[ano] += produto.unidadesPorPallet;
+
+      renderEstoque();
+    };
+
+    window.alterarQtd = (i, val) => {
+      produtos[i].quantidade = Math.max(0, produtos[i].quantidade + val);
+      renderEstoque();
+    };
+
+    window.removerProduto = (i) => {
+      if (confirm(`Remover "${produtos[i].nome} ${produtos[i].litragem}"?`)) {
+        produtos.splice(i, 1);
+        renderEstoque();
+      }
+    };
+
+    window.editarPreco = (i, novoPreco) => {
+      const valor = parseFloat(novoPreco);
+      if (!isNaN(valor) && valor >= 0) {
+        produtos[i].preco = valor;
+      } else {
+        alert("Preço inválido.");
+      }
+      renderEstoque();
+    };
+
+    filtroNome.addEventListener('change', gerarGrafico);
+    filtroAno.addEventListener('change', gerarGrafico);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+
+      const nome = document.getElementById('nomeProduto').value.trim();
+      const tipo = document.getElementById('tipoProduto').value;
+      const litragem = document.getElementById('litragemProduto').value;
+      const quantidade = parseInt(document.getElementById('quantidadeProduto').value, 10);
+      const unidadesPorPallet = parseInt(document.getElementById('unidadesPorPallet').value, 10);
+      const preco = parseFloat(document.getElementById('precoUnidade').value);
+
+      if(!nome || !tipo || !litragem || isNaN(quantidade) || isNaN(unidadesPorPallet) || isNaN(preco)) {
+        alert("Preencha todos os campos corretamente.");
+        return;
+      }
+
+      produtos.push({
+        nome,
+        tipo,
+        litragem,
+        quantidade,
+        unidadesPorPallet,
+        preco,
+        vendas: {2023:0,2024:0,2025:0}
+      });
+
+      form.reset();
+      renderEstoque();
+    });
+
+    // Inicializa
+    renderEstoque();
+  </script>
+
+</body>
+</html>
